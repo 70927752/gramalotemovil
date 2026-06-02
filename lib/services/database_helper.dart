@@ -1,7 +1,7 @@
-import 'package:gramalote_movil/models/solicitud_simple.dart';
+import 'package:logistica_transporte/models/solicitud_simple.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
-import 'package:gramalote_movil/models/viaje_detalle.dart';
+import 'package:logistica_transporte/models/viaje_detalle.dart';
 
 class DatabaseHelper {
   // Hacemos la clase un Singleton para asegurar una única instancia de la BD.

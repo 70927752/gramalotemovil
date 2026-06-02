@@ -1,4 +1,4 @@
-import 'package:gramalote_movil/models/vehiculo_turno.dart';
+import 'package:logistica_transporte/models/vehiculo_turno.dart';
 
 class EstadoOperaciones {
   final List<VehiculoTurno> turnosCamionetas;

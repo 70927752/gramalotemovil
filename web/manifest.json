@@ -1,6 +1,6 @@
 {
-    "name": "gramalote_movil",
-    "short_name": "gramalote_movil",
+    "name": "logistica_transporte",
+    "short_name": "logistica_transporte",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "444278007697",
+    "project_id": "logistica-y-transporte-223c6",
+    "storage_bucket": "logistica-y-transporte-223c6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:444278007697:android:d8957d685d56a6a531dc30",
+        "android_client_info": {
+          "package_name": "online.logisticaytransporte.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAaz6CwLxViFECnOJSXuPDrP6vxPUu0LqY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

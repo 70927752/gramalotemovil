@@ -1,56 +1,130 @@
-// ignore_for_file: public_member_api_docs, sort_constructors_first
-// Archivo: widgets/driver_status_widget.dart
-
 import 'package:flutter/material.dart';
+import 'package:logistica_transporte/models/estado_operaciones.dart';
+import 'package:logistica_transporte/models/vehiculo_turno.dart';
+import 'package:logistica_transporte/providers/websocket_provider.dart';
+import 'package:logistica_transporte/screens/TripDetailsScreen.dart'; // Asegúrate de importar esto
+import 'package:logistica_transporte/screens/screens.dart';
+import 'package:logistica_transporte/widgets/loading_indicator.dart';
+import 'package:logistica_transporte/widgets/logo_widget.dart';
+import 'package:provider/provider.dart';
 
-import 'package:gramalote_movil/api/api_service.dart';
-import 'package:gramalote_movil/models/viaje_conductor.dart';
-import 'package:gramalote_movil/screens/screens.dart';
-import 'package:gramalote_movil/widgets/loading_indicator.dart';
-
-class DriverStatusWidget extends StatefulWidget {
+class DriverStatusWidget extends StatelessWidget {
   final String token;
-  final String turnoStatus;
-  const DriverStatusWidget({
-    super.key,
-    required this.token,
-    required this.turnoStatus,
-  });
+  const DriverStatusWidget({super.key, required this.token});
 
-  @override
-  State<DriverStatusWidget> createState() => _DriverStatusWidgetState();
-}
+  String _findMyTurno(EstadoOperaciones? data, String? driverName) {
+    if (data == null || driverName == null) {
+      return "Conectando...";
+    }
 
-class _DriverStatusWidgetState extends State<DriverStatusWidget> {
-  final ApiService _apiService = ApiService();
-  late Future<List<ViajeConductor>> _viajesFuture;
+    final todosLosVehiculos = [
+      ...data.turnosCamionetas,
+      ...data.camionetasEnServicio,
+      ...data.turnosBuses,
+      ...data.busesEnServicio,
+    ];
 
-  @override
-  void initState() {
-    super.initState();
-    _viajesFuture = _apiService.getMisViajes(widget.token);
+    try {
+      final miVehiculo = todosLosVehiculos.firstWhere(
+        (v) =>
+            v.conductorEmail?.trim().toLowerCase() ==
+            driverName.trim().toLowerCase(),
+      );
+
+      // --- CORRECCIÓN #4: ELIMINAR EL NÚMERO GIGANTE ---
+      // Si el turno es null o es el número máximo de Java (2147483647),
+      // mostramos un mensaje de espera amigable.
+      if (miVehiculo.turno != null) {
+        if (miVehiculo.turno! > 2000000) {
+          return "Calculando...";
+        }
+        return "Turno #${miVehiculo.turno}";
+      } else {
+        // Si no tiene turno numérico pero está en la lista
+        return "En lista de espera";
+      }
+    } catch (e) {
+      return "Fuera de turno";
+    }
   }
 
-  // Widget para la tarjeta de turno (cuando no hay viaje)
-  Widget _buildTurnoCard() {
-    return Card(
-      margin: const EdgeInsets.all(16),
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return SingleChildScrollView(
       child: Padding(
-        padding: const EdgeInsets.all(20.0),
+        padding: const EdgeInsets.all(16.0),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.queue, size: 40, color: Colors.blue),
-            const SizedBox(height: 16),
-            const Text(
-              'Posición en el Turnero',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            // Usamos la variable que nos llega desde la pantalla padre
-            Text(
-              widget.turnoStatus,
-              style: const TextStyle(fontSize: 18, color: Colors.deepPurple),
+            const SizedBox(height: 20),
+            const LogoWidget(width: 180, height: 90),
+            const SizedBox(height: 40),
+            Consumer<WebSocketProvider>(
+              builder: (context, wsProvider, child) {
+                // 1. Si no hay conexión, mostrar carga
+                if (!wsProvider.isConnected || wsProvider.estado == null) {
+                  return _buildTurnoCard(
+                    "Conectando...",
+                    textTheme,
+                    colorScheme,
+                  );
+                }
+
+                final estadoActual = wsProvider.estado!;
+                final driverName = wsProvider.driverName;
+
+                // 2. Buscar si tengo un viaje activo (ASIGNADO o EN_CAMINO)
+                final todosEnServicio = [
+                  ...estadoActual.camionetasEnServicio,
+                  ...estadoActual.busesEnServicio,
+                ];
+
+                VehiculoTurno? viajeActivo;
+                try {
+                  viajeActivo = todosEnServicio.firstWhere(
+                    (v) =>
+                        (v.estado == 'ASIGNADO' || v.estado == 'EN_CAMINO') &&
+                        v.conductorEmail?.trim().toLowerCase() ==
+                            driverName?.trim().toLowerCase(),
+                  );
+                } catch (e) {
+                  viajeActivo = null;
+                }
+
+                // --- CORRECCIÓN #1 y #2: LÓGICA DE ESTADO EXCLUYENTE ---
+
+                // CASO A: El conductor YA tiene un viaje activo.
+                if (viajeActivo != null) {
+                  return Column(
+                    children: [
+                      // Mostramos SOLO la tarjeta de viaje activo
+                      _buildActiveTripCard(context, viajeActivo),
+                      const SizedBox(height: 20),
+                      const Text(
+                        "Tienes un servicio en curso.",
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.grey),
+                      ),
+                      // IMPORTANTE: NO mostramos el botón de "Crear Nuevo Servicio" aquí.
+                    ],
+                  );
+                }
+                // CASO B: El conductor NO tiene viaje, está en el turnero o libre.
+                else {
+                  final turnoStatus = _findMyTurno(estadoActual, driverName);
+                  return Column(
+                    children: [
+                      _buildTurnoCard(turnoStatus, textTheme, colorScheme),
+                      const SizedBox(height: 40),
+                      // Solo aquí permitimos crear uno nuevo
+                      _buildCreateServiceCard(context),
+                    ],
+                  );
+                }
+              },
             ),
           ],
         ),
@@ -58,56 +132,180 @@ class _DriverStatusWidgetState extends State<DriverStatusWidget> {
     );
   }
 
-  // Widget para la tarjeta de viaje activo
-  Widget _buildActiveTripCard(ViajeConductor viaje) {
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) =>
-                TripDetailsScreen(token: widget.token, viajeId: viaje.viajeId),
-          ),
-        ).then((_) {
-          // Recargar los datos cuando se vuelve de la pantalla de detalles
-          setState(() {
-            _viajesFuture = _apiService.getMisViajes(widget.token);
-          });
-        });
-      },
-      child: Card(
-        margin: const EdgeInsets.all(16),
-        elevation: 4,
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Viaje Asignado #${viaje.viajeId}',
-                style: Theme.of(context).textTheme.headlineSmall,
+  Widget _buildTurnoCard(
+    String turnoStatus,
+    TextTheme textTheme,
+    ColorScheme colorScheme,
+  ) {
+    Color cardColor = colorScheme.surface;
+    Color contentColor = colorScheme.primary;
+    IconData icon = Icons.queue;
+    String title = "Posición en el Turnero";
+    String subtitle = "Esperando asignación...";
+
+    switch (turnoStatus) {
+      case "Turno #1":
+        cardColor = Colors.green.shade50;
+        contentColor = Colors.green.shade800;
+        icon = Icons.looks_one_rounded; // O Icons.flag_circle
+        subtitle = "¡Estás de primero! Prepárate.";
+        break;
+      case "Turno #2":
+        cardColor = Colors.orange.shade50;
+        contentColor = Colors.orange.shade800;
+        icon = Icons.looks_two_rounded;
+        subtitle = "Te estás acercando.";
+        break;
+      case "Turno #3":
+        cardColor = Colors.red.shade50;
+        contentColor = Colors.red.shade800;
+        icon = Icons.looks_3_rounded;
+        subtitle = "Estás en la fila de espera.";
+        break;
+      case "Calculando...":
+        cardColor = Colors.blue.shade50;
+        contentColor = Colors.blue.shade800;
+        icon = Icons.hourglass_top_rounded;
+        subtitle = "Sincronizando posición...";
+        break;
+      case "Fuera de turno":
+        cardColor = colorScheme.secondaryContainer.withOpacity(0.2);
+        contentColor = colorScheme.onSecondaryContainer;
+        icon = Icons.power_settings_new;
+        title = "Fuera de Turno";
+        subtitle = "Crea un servicio para ingresar.";
+        break;
+      case "Conectando...":
+        title = "Conectando...";
+        subtitle = "Estableciendo conexión segura.";
+        break;
+      default:
+        // Para cualquier otro turno (#4 en adelante)
+        if (turnoStatus.startsWith("Turno #")) {
+          cardColor = Colors.orange.shade50;
+          contentColor = Colors.orange.shade800;
+          // ✅ CORRECCIÓN: Ícono genérico para no confundir con el número 2
+          icon = Icons.format_list_numbered_rounded;
+          subtitle = "En fila de espera.";
+        }
+        break;
+    }
+
+    return Card(
+      elevation: 4,
+      color: cardColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 48, color: contentColor),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
-              const Divider(height: 20),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            if (turnoStatus == "Conectando...")
+              const Padding(
+                padding: EdgeInsets.all(8.0),
+                child: LoadingIndicator(),
+              )
+            else
               Text(
-                'Vehículo: ${viaje.placaVehiculo}',
-                style: const TextStyle(fontSize: 16),
+                turnoStatus,
+                style: textTheme.displaySmall?.copyWith(
+                  color: contentColor,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 32,
+                ),
+              ),
+            const SizedBox(height: 8),
+            Text(
+              subtitle,
+              style: textTheme.bodyMedium?.copyWith(
+                color: contentColor.withOpacity(0.8),
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveTripCard(BuildContext context, VehiculoTurno viaje) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return Card(
+      elevation: 6,
+      color: Colors.green.shade100, // Color distintivo para viaje activo
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: Colors.green.shade800, width: 2),
+      ),
+      child: InkWell(
+        onTap: () {
+          if (viaje.viajeId != null) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) =>
+                    TripDetailsScreen(token: token, viajeId: viaje.viajeId!),
+              ),
+            );
+          }
+        },
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+          child: Column(
+            children: [
+              // Animación o icono llamativo
+              Icon(
+                Icons.navigation_rounded,
+                color: Colors.green.shade800,
+                size: 48,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                'VIAJE EN CURSO',
+                style: textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.green.shade900,
+                  letterSpacing: 1.2,
+                ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Estado: ${viaje.estado}',
-                style: const TextStyle(fontSize: 16),
+                'ID #${viaje.viajeId ?? '...'}',
+                style: textTheme.titleLarge?.copyWith(
+                  color: Colors.green.shade800,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
-              const SizedBox(height: 20),
-              const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    'Toca para ver detalles',
-                    style: TextStyle(color: Colors.blue),
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade800,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  "VOLVER AL MAPA",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
                   ),
-                  Icon(Icons.touch_app, color: Colors.blue),
-                ],
+                ),
               ),
             ],
           ),
@@ -116,37 +314,42 @@ class _DriverStatusWidgetState extends State<DriverStatusWidget> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<List<ViajeConductor>>(
-      future: _viajesFuture,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const LoadingIndicator();
-        }
-        if (snapshot.hasError) {
-          return Center(child: Text('Error: ${snapshot.error}'));
-        }
+  Widget _buildCreateServiceCard(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final colorScheme = Theme.of(context).colorScheme;
 
-        final viajes = snapshot.data ?? [];
-
-        // ignore: unused_local_variable
-        for (var viaje in viajes) {}
-
-        final viajeActivo = viajes.firstWhere(
-          (v) => v.estado == 'ASIGNADO' || v.estado == 'EN_CAMINO',
-          orElse: () =>
-              ViajeConductor(viajeId: -1, estado: '', placaVehiculo: ''),
-        );
-
-        return Center(
-          child: viajeActivo.viajeId == -1
-              ? _buildTurnoCard() // Si no hay viaje activo, muestra el turno
-              : _buildActiveTripCard(
-                  viajeActivo,
-                ), // Si hay viaje, muestra la tarjeta del viaje
-        );
-      },
+    return Card(
+      elevation: 4,
+      color: const Color(0xFF2E7D32), // Verde corporativo
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => CreateMultiStopServiceScreen(token: token),
+            ),
+          );
+        },
+        borderRadius: BorderRadius.circular(16.0),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.add_circle_outline, size: 32, color: Colors.white),
+              const SizedBox(width: 16),
+              Text(
+                'Crear Nuevo Servicio',
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

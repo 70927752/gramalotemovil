@@ -1,8 +1,8 @@
-import 'package:gramalote_movil/models/solicitud_simple.dart';
+import 'package:logistica_transporte/models/solicitud_simple.dart';
 
 class ViajeDetalle {
   final int id;
-  final String? estado;
+  String? estado;
   final String? placaVehiculo;
   final List<SolicitudSimple> solicitudes;
 

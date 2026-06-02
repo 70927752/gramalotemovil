@@ -1,4 +1,4 @@
-package com.example.gramalote_movil
+package online.logisticaytransporte.app
 
 import io.flutter.embedding.android.FlutterActivity
 

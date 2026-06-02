@@ -9,7 +9,7 @@ class LogoWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Image.asset(
-      'assets/images/logo.webp', // Ruta declarada en pubspec.yaml
+      'assets/images/logo_logistica_2.png',
       width: width,
       height: height,
       fit: BoxFit.contain,

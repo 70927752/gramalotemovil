@@ -1,19 +1,25 @@
 import 'dart:convert';
-import 'package:gramalote_movil/models/snack.dart';
-import 'package:gramalote_movil/models/solicitud.dart';
-import 'package:gramalote_movil/models/viaje_conductor.dart';
-import 'package:gramalote_movil/models/viaje_detalle.dart';
+import 'package:logistica_transporte/config/environment.dart';
+import 'package:logistica_transporte/models/area.dart';
+import 'package:logistica_transporte/models/empresa.dart';
+import 'package:logistica_transporte/models/snack.dart';
+import 'package:logistica_transporte/models/solicitud.dart';
+import 'package:logistica_transporte/models/vehiculo_conductor_detalle.dart';
+import 'package:logistica_transporte/models/viaje_conductor.dart';
+import 'package:logistica_transporte/models/viaje_detalle.dart';
 import 'package:http/http.dart' as http;
-import 'package:gramalote_movil/models/geocerca.dart';
-import 'package:gramalote_movil/models/usuario.dart';
+import 'package:logistica_transporte/models/geocerca.dart';
+import 'package:logistica_transporte/models/usuario.dart';
 import 'package:flutter_polyline_points/flutter_polyline_points.dart';
 // ignore: unused_import
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 
 class SolicitudRequest {
+  final String? tipoSolicitud;
   final bool requiereTransporte;
   final bool requiereAlojamiento;
   final bool requiereSnacks;
+  final bool? esTransporteFijo;
   final int? puntoRecogidaId;
   final int? puntoLlegadaId;
   final String? fechaViaje;
@@ -22,12 +28,17 @@ class SolicitudRequest {
   final String? fechaSalidaHotel;
   final List<int> pasajerosIds;
   final String? observaciones;
-  final List<Map<String, int>>? snacksDetalle;
+  final Map<String, int>? detalleSnacks;
+  final String? direccionRecogidaManual;
+  final String? direccionLlegadaManual;
+  final Map<String, int>? pasajerosPorArea;
 
   SolicitudRequest({
+    this.tipoSolicitud,
     required this.requiereTransporte,
     required this.requiereAlojamiento,
     required this.requiereSnacks,
+    this.esTransporteFijo,
     this.puntoRecogidaId,
     this.puntoLlegadaId,
     this.fechaViaje,
@@ -36,37 +47,130 @@ class SolicitudRequest {
     this.fechaSalidaHotel,
     required this.pasajerosIds,
     this.observaciones,
-    this.snacksDetalle,
+    this.detalleSnacks,
+    this.direccionRecogidaManual,
+    this.direccionLlegadaManual,
+    this.pasajerosPorArea,
   });
 
-  Map<String, dynamic> toJson() => {
-    'requiereTransporte': requiereTransporte,
-    'requiereAlojamiento': requiereAlojamiento,
-    'requiereSnacks': requiereSnacks,
-    'puntoRecogidaId': puntoRecogidaId,
-    'puntoLlegadaId': puntoLlegadaId,
-    'fechaViaje': fechaViaje,
-    'horaViaje': horaViaje,
-    'fechaIngresoHotel': fechaIngresoHotel,
-    'fechaSalidaHotel': fechaSalidaHotel,
-    'pasajerosIds': pasajerosIds,
-    'observaciones': observaciones,
-    if (snacksDetalle != null) 'snacksDetalle': snacksDetalle,
-  };
+  Map<String, dynamic> toJson() {
+    final Map<String, dynamic> data = {
+      'tipoSolicitud': tipoSolicitud,
+      'requiereTransporte': requiereTransporte,
+      'requiereAlojamiento': requiereAlojamiento,
+      'requiereSnacks': requiereSnacks,
+      'esTransporteFijo': esTransporteFijo,
+      'puntoRecogidaId': puntoRecogidaId,
+      'puntoLlegadaId': puntoLlegadaId,
+      'fechaViaje': fechaViaje,
+      'horaViaje': horaViaje,
+      'fechaIngresoHotel': fechaIngresoHotel,
+      'fechaSalidaHotel': fechaSalidaHotel,
+      'pasajerosIds': pasajerosIds,
+      'observaciones': observaciones,
+      'pasajerosPorArea': pasajerosPorArea,
+    };
+
+    // ✅ CORRECCIÓN: Enviamos el mapa directamente.
+    // Spring Boot verá: "detalleSnacks": { "1": 5, "2": 3 }
+    if (direccionRecogidaManual != null &&
+        direccionRecogidaManual!.isNotEmpty) {
+      data['direccionRecogidaManual'] = direccionRecogidaManual;
+    }
+
+    if (direccionLlegadaManual != null && direccionLlegadaManual!.isNotEmpty) {
+      data['direccionLlegadaManual'] = direccionLlegadaManual;
+    }
+    // --------------------------------
+
+    // Limpieza de datos opcionales
+    if (puntoRecogidaId != null) data['puntoRecogidaId'] = puntoRecogidaId;
+    if (puntoLlegadaId != null) data['puntoLlegadaId'] = puntoLlegadaId;
+
+    if (fechaViaje != null && fechaViaje!.isNotEmpty) {
+      data['fechaViaje'] = fechaViaje;
+    }
+    if (horaViaje != null && horaViaje!.isNotEmpty) {
+      data['horaViaje'] = horaViaje;
+    }
+
+    if (fechaIngresoHotel != null && fechaIngresoHotel!.isNotEmpty) {
+      data['fechaIngresoHotel'] = fechaIngresoHotel;
+    }
+
+    if (fechaSalidaHotel != null && fechaSalidaHotel!.isNotEmpty) {
+      data['fechaSalidaHotel'] = fechaSalidaHotel;
+    }
+
+    if (detalleSnacks != null && detalleSnacks!.isNotEmpty) {
+      data['detalleSnacks'] = detalleSnacks;
+    } else {
+      if (requiereSnacks) {
+        data['detalleSnacks'] = {};
+      }
+    }
+
+    return data;
+  }
 }
 
 class ApiService {
-  //casa
-  //static const String _baseUrl = 'http://192.168.26.138:8080/api';
-  //oficina
-  static const String _baseUrl = 'http://192.168.25.127:8080/api';
+  static final String _baseUrl = AppConfig.baseUrl;
+  Future<void> sendFCMToken(String token, String fcmToken) async {
+    final url = Uri.parse('$_baseUrl/auth/actualizar-fcm-token');
+
+    final response = await http.post(
+      url,
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8',
+        'Authorization': 'Bearer $token',
+      },
+      // Enviamos el token en un JSON
+      body: json.encode({'fcmToken': fcmToken}),
+    );
+
+    if (response.statusCode != 200) {
+      // No lanzamos una excepción fatal, solo logueamos el error
+      // para no bloquear el inicio de la app.
+      print('Error al actualizar el token FCM: ${response.body}');
+    } else {
+      print('Token FCM actualizado en backend exitosamente.');
+    }
+  }
 
   //login
+  Future<VehiculoConductorDetalle> getMiVehiculo(String token) async {
+    final response = await http.get(
+      Uri.parse('$_baseUrl/conductor/mi-vehiculo'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+    if (response.statusCode == 200) {
+      return VehiculoConductorDetalle.fromJson(jsonDecode(response.body));
+    } else {
+      throw Exception('Fallo al cargar la información del vehículo');
+    }
+  }
+
+  Future<void> crearServicioConductor(
+    String token,
+    Map<String, dynamic> data,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$_baseUrl/conductor/servicios'),
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode(data),
+    );
+    if (response.statusCode != 201) {
+      throw Exception('Fallo al crear el servicio: ${response.body}');
+    }
+  }
+
   Future<String> login(String username, String password) async {
     final response = await http.post(
-      Uri.parse(
-        '$_baseUrl/auth/login',
-      ), // Asumiendo que esta es tu ruta de login
+      Uri.parse('$_baseUrl/auth/login'),
       headers: <String, String>{
         'Content-Type': 'application/json; charset=UTF-8',
       },
@@ -75,15 +179,10 @@ class ApiService {
         'clave': password,
       }),
     );
-
-    if (response.statusCode == 200) {
-      // Si el login es exitoso, el backend devuelve un JSON con el token
+    if (response.statusCode == 200 || response.statusCode == 201) {
       final Map<String, dynamic> responseBody = jsonDecode(response.body);
-      final String token =
-          responseBody['token']; // Ajusta 'token' al nombre de tu campo
-      return token;
+      return responseBody['token'];
     } else {
-      // Si falla, lanza un error con el mensaje del backend
       throw Exception('Fallo al iniciar sesión: ${response.body}');
     }
   }
@@ -92,7 +191,7 @@ class ApiService {
   Future<List<Geocerca>> getGeocercas(String token) async {
     final response = await http.get(
       // Cambiamos 'pasajero' por 'conductor' para usar la nueva ruta
-      Uri.parse('$_baseUrl/conductor/geocercas'), // <-- RUTA CORREGIDA
+      Uri.parse('$_baseUrl/shared/geocercas'), // <-- RUTA CORREGIDA
       headers: {'Authorization': 'Bearer $token'},
     );
 
@@ -110,12 +209,13 @@ class ApiService {
       Uri.parse('$_baseUrl/pasajero/usuarios'),
       headers: {'Authorization': 'Bearer $token'},
     );
-
     if (response.statusCode == 200) {
       List<dynamic> body = jsonDecode(response.body);
       return body
           .map((dynamic item) => Usuario.fromJson(item))
-          .where((usuario) => usuario.rol == 'PASAJERO')
+          .where(
+            (usuario) => usuario.rol == 'USUARIO' || usuario.rol == 'PASAJERO',
+          ) // Aceptamos ambos roles
           .toList();
     } else {
       throw Exception('Fallo al cargar los usuarios');
@@ -296,6 +396,225 @@ class ApiService {
 
     if (response.statusCode != 200) {
       throw Exception('Fallo al anexar el nuevo punto: ${response.body}');
+    }
+  }
+
+  Future<List<Area>> getAreas() async {
+    final response = await http.get(Uri.parse('$_baseUrl/admin/areas'));
+
+    if (response.statusCode == 200) {
+      List<dynamic> body = jsonDecode(response.body);
+      return body.map((dynamic item) => Area.fromJson(item)).toList();
+    } else {
+      print(
+        'Error al cargar áreas: Status=${response.statusCode}, Body=${response.body}',
+      );
+      throw Exception('Fallo al cargar las áreas');
+    }
+  }
+
+  Future<void> register(Map<String, dynamic> data) async {
+    final response = await http.post(
+      Uri.parse('$_baseUrl/auth/register'),
+      headers: {'Content-Type': 'application/json; charset=UTF-8'},
+      body: jsonEncode(data),
+    );
+
+    if (response.statusCode != 201) {
+      // 201 = Created
+      throw Exception('Fallo al registrar: ${response.body}');
+    }
+  }
+
+  Future<List<Empresa>> getEmpresas() async {
+    final response = await http.get(Uri.parse('$_baseUrl/admin/empresas'));
+
+    if (response.statusCode == 200) {
+      List<dynamic> body = jsonDecode(response.body);
+      return body.map((dynamic item) => Empresa.fromJson(item)).toList();
+    } else {
+      throw Exception('Fallo al cargar las empresas');
+    }
+  }
+
+  Future<Map<String, dynamic>> crearServicioMultiPunto(
+    String token,
+    Map<String, dynamic> payload,
+  ) async {
+    final response = await http.post(
+      Uri.parse('$_baseUrl/conductor/servicios/multi-punto'),
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: jsonEncode(payload),
+    );
+
+    if (response.statusCode == 201) {
+      // 2. Decodifica el JSON de la respuesta y devuélvelo
+      return jsonDecode(response.body);
+    } else {
+      // Lanza una excepción si algo salió mal
+      throw Exception('Error al crear el servicio: ${response.body}');
+    }
+  }
+
+  Future<List<Geocerca>> getSharedGeocercas(String token) async {
+    final response = await http.get(
+      Uri.parse('$_baseUrl/shared/geocercas'), // Apunta a la nueva ruta
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 200) {
+      List<dynamic> body = jsonDecode(response.body);
+      return body.map((dynamic item) => Geocerca.fromJson(item)).toList();
+    } else {
+      throw Exception('Fallo al cargar las geocercas compartidas');
+    }
+  }
+
+  Future<List<Geocerca>> getGeocercasFijas(String token) async {
+    final response = await http.get(
+      Uri.parse(
+        '$_baseUrl/shared/geocercas/fijas',
+      ), // Endpoint nuevo del AdminController
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 200) {
+      List<dynamic> body = jsonDecode(response.body);
+      return body.map((dynamic item) => Geocerca.fromJson(item)).toList();
+    } else {
+      throw Exception(
+        'Fallo al cargar geocercas fijas: ${response.statusCode}',
+      );
+    }
+  }
+
+  // Obtiene solo geocercas OCASIONALES (Para pasajeros/viajes ocasionales)
+  Future<List<Geocerca>> getGeocercasOcasionales(String token) async {
+    final response = await http.get(
+      Uri.parse('$_baseUrl/shared/geocercas/ocasionales'), // Endpoint nuevo
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 200) {
+      List<dynamic> body = jsonDecode(response.body);
+      return body.map((dynamic item) => Geocerca.fromJson(item)).toList();
+    } else {
+      throw Exception(
+        'Fallo al cargar geocercas ocasionales: ${response.statusCode}',
+      );
+    }
+  }
+
+  //  ENDPOINT: Obtiene solo el ID del viaje activo (súper ligero)
+  Future<int?> getViajeActivo(String token) async {
+    final response = await http.get(
+      Uri.parse('$_baseUrl/conductor/viajes/activo'),
+      headers: {'Authorization': 'Bearer $token'},
+    );
+
+    if (response.statusCode == 200 && response.body.isNotEmpty) {
+      return int.parse(response.body); // Retorna el ID del viaje
+    } else if (response.statusCode == 204) {
+      return null; // No hay viaje activo
+    } else {
+      throw Exception('Fallo al verificar el viaje activo');
+    }
+  }
+
+  // Nuevo método para cancelar solicitud con parámetro opcional de servicio
+  Future<void> cancelarSolicitud(
+    String token,
+    int solicitudId, {
+    String? servicio,
+  }) async {
+    // Construimos la URL base
+    String urlString = '$_baseUrl/solicitudes/$solicitudId/cancelar';
+
+    // Si especifican qué servicio quieren cancelar, lo añadimos a la URL
+    if (servicio != null && servicio.isNotEmpty) {
+      urlString += '?servicio=$servicio';
+    }
+
+    final response = await http.post(
+      Uri.parse(urlString),
+      headers: {
+        'Content-Type': 'application/json; charset=UTF-8',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode != 200 && response.statusCode != 204) {
+      throw Exception('Fallo al cancelar la solicitud: ${response.body}');
+    }
+  }
+
+  Future<void> editarSolicitud(
+    String token,
+    int solicitudId,
+    SolicitudRequest solicitudActualizada,
+  ) async {
+    print(
+      ">>> [FLUTTER] Iniciando petición PUT a la solicitud $solicitudId...",
+    ); // Log de rastreo
+
+    try {
+      final response = await http
+          .put(
+            Uri.parse('$_baseUrl/solicitudes/$solicitudId'),
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              'Authorization': 'Bearer $token',
+            },
+            body: jsonEncode(solicitudActualizada.toJson()),
+          )
+          .timeout(
+            const Duration(seconds: 15),
+          ); // <-- Le damos máximo 15 segundos
+
+      print(
+        ">>> [FLUTTER] Respuesta recibida del servidor. Código: ${response.statusCode}",
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('Fallo al editar la solicitud: ${response.body}');
+      }
+    } catch (e) {
+      print(">>> [FLUTTER] Error capturado en API: $e");
+      rethrow; // Re-lanzamos el error para que la pantalla apague el loading
+    }
+  }
+
+  // --- CAMBIAR CONTRASEÑA ---
+  Future<void> cambiarPassword(
+    String token,
+    String claveActual,
+    String nuevaClave,
+  ) async {
+    final url = Uri.parse('$_baseUrl/auth/cambiar-password');
+    final response = await http.put(
+      url,
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer $token',
+      },
+      body: json.encode({'claveActual': claveActual, 'nuevaClave': nuevaClave}),
+    );
+
+    if (response.statusCode != 200) {
+      // Intentamos extraer el mensaje de error que manda Spring Boot
+      String errorMessage = 'Error al cambiar la contraseña';
+      try {
+        final body = json.decode(utf8.decode(response.bodyBytes));
+        if (body['error'] != null) {
+          errorMessage = body['error'];
+        }
+      } catch (e) {
+        // Fallback si no es JSON
+      }
+      throw Exception(errorMessage);
     }
   }
 }

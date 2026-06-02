@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:gramalote_movil/models/solicitud.dart';
+import 'package:logistica_transporte/models/solicitud.dart';
 
-// Clase simple para manejar el par de colores
 class TipoColores {
   final Color principal;
   final Color fondo;
@@ -12,15 +11,18 @@ class SolicitudListItem extends StatelessWidget {
   final Solicitud solicitud;
   final VoidCallback onTap;
 
+  // NUEVOS CALLBACKS PARA ESCUCHAR LAS ACCIONES
+  final VoidCallback? onEdit;
+  final VoidCallback? onCancel;
+
   const SolicitudListItem({
     super.key,
     required this.solicitud,
     required this.onTap,
+    this.onEdit,
+    this.onCancel,
   });
 
-  // --- NUEVOS HELPERS VISUALES ---
-
-  // 1. Asigna un par de colores según el tipo de solicitud
   TipoColores _getColorsForTipo(String tipo) {
     if (tipo.contains('ALOJAMIENTO')) {
       return TipoColores(Colors.purple, Colors.purple.shade50);
@@ -34,7 +36,6 @@ class SolicitudListItem extends StatelessWidget {
     return TipoColores(Colors.grey, Colors.grey.shade100);
   }
 
-  // 2. Formatea el texto del TIPO para que sea legible
   String _formatTipo(String tipo) {
     return tipo
         .replaceAll('_', ' ')
@@ -43,18 +44,17 @@ class SolicitudListItem extends StatelessWidget {
         .join(' ');
   }
 
-  // 3. Formatea el texto del ESTADO para que sea legible
   String _formatStatus(String status) {
     return status.replaceAll('_', ' ').toLowerCase().capitalize();
   }
 
-  // 4. Mantiene la lógica de colores para el estado
   Color _getColorForStatus(String status) {
     switch (status) {
       case 'PENDIENTE':
-      case 'PENDIENTE_ASIGNACION': // Añadimos el nuevo estado
+      case 'PENDIENTE_ASIGNACION':
         return Colors.orange;
       case 'APROBADO':
+      case 'ASIGNADO': // Añadido para que coincida con tu backend
         return Colors.green;
       case 'EN_CURSO':
         return Colors.blue;
@@ -79,11 +79,13 @@ class SolicitudListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colores = _getColorsForTipo(solicitud.tipo);
 
+    // REGLA DE NEGOCIO: ¿Se puede editar/cancelar?
+    final bool canEditOrCancel = solicitud.status.contains('PENDIENTE');
+
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       elevation: 2,
-      // Usamos el color de fondo claro para toda la tarjeta
       color: colores.fondo,
       child: InkWell(
         onTap: onTap,
@@ -92,23 +94,21 @@ class SolicitudListItem extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 16.0),
           child: Row(
             children: [
-              // Icono con el color principal del tipo
               CircleAvatar(
                 backgroundColor: colores.principal,
                 foregroundColor: Colors.white,
                 child: Icon(_getIconForTipo(solicitud.tipo)),
               ),
-              const SizedBox(width: 16),
-              // Contenido central
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      _formatTipo(solicitud.tipo), // Usamos el texto formateado
+                      _formatTipo(solicitud.tipo),
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                        fontSize: 15,
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -124,25 +124,70 @@ class SolicitudListItem extends StatelessWidget {
                   ],
                 ),
               ),
-              const SizedBox(width: 16),
-              // Badge de estado rediseñado
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: _getColorForStatus(solicitud.status).withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  _formatStatus(solicitud.status), // Usamos el texto formateado
-                  style: TextStyle(
-                    color: _getColorForStatus(solicitud.status),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+              const SizedBox(width: 8),
+
+              // Columna derecha con el Estado y el botón de opciones (si aplica)
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _getColorForStatus(
+                        solicitud.status,
+                      ).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      _formatStatus(solicitud.status),
+                      style: TextStyle(
+                        color: _getColorForStatus(solicitud.status),
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                   ),
-                ),
+
+                  // EL BOTÓN DE LOS 3 PUNTITOS (Aparece solo si está pendiente)
+                  if (canEditOrCancel) ...[
+                    const SizedBox(width: 4),
+                    PopupMenuButton<String>(
+                      icon: const Icon(Icons.more_vert, color: Colors.grey),
+                      onSelected: (value) {
+                        if (value == 'editar' && onEdit != null) {
+                          onEdit!();
+                        } else if (value == 'cancelar' && onCancel != null) {
+                          onCancel!();
+                        }
+                      },
+                      itemBuilder: (context) => [
+                        const PopupMenuItem(
+                          value: 'editar',
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit, color: Colors.blue, size: 20),
+                              SizedBox(width: 8),
+                              Text('Editar'),
+                            ],
+                          ),
+                        ),
+                        const PopupMenuItem(
+                          value: 'cancelar',
+                          child: Row(
+                            children: [
+                              Icon(Icons.cancel, color: Colors.red, size: 20),
+                              SizedBox(width: 8),
+                              Text('Cancelar'),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
               ),
             ],
           ),
@@ -152,9 +197,8 @@ class SolicitudListItem extends StatelessWidget {
   }
 }
 
-// Pequeña extensión para capitalizar strings
 extension StringExtension on String {
   String capitalize() {
-    return "${this[0].toUpperCase()}${substring(1)}";
+    return isEmpty ? this : "${this[0].toUpperCase()}${substring(1)}";
   }
 }

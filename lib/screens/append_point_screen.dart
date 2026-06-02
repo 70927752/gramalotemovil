@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:gramalote_movil/api/api_service.dart';
-import 'package:gramalote_movil/models/geocerca.dart';
-import 'package:gramalote_movil/services/notification_service.dart';
-import 'package:gramalote_movil/widgets/loading_indicator.dart';
-import 'package:gramalote_movil/widgets/widgets.dart';
+import 'package:logistica_transporte/api/api_service.dart';
+import 'package:logistica_transporte/models/geocerca.dart';
+import 'package:logistica_transporte/services/notification_service.dart';
+import 'package:logistica_transporte/widgets/widgets.dart';
 
 class AppendPointScreen extends StatefulWidget {
   final String token;

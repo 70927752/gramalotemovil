@@ -1,12 +1,18 @@
 import 'package:flutter/material.dart';
-import 'package:gramalote_movil/screens/screens.dart';
-import 'package:gramalote_movil/services/notification_service.dart';
+import 'package:logistica_transporte/screens/screens.dart';
+import 'package:logistica_transporte/services/notification_service.dart';
 
-import 'package:gramalote_movil/widgets/widgets.dart';
+import 'package:logistica_transporte/widgets/widgets.dart';
 
 class CreateRequestScreen extends StatefulWidget {
   final String token;
-  const CreateRequestScreen({super.key, required this.token});
+  final bool isOccasional;
+
+  const CreateRequestScreen({
+    super.key,
+    required this.token,
+    required this.isOccasional,
+  });
 
   @override
   State<CreateRequestScreen> createState() => _CreateRequestScreenState();
@@ -14,6 +20,15 @@ class CreateRequestScreen extends StatefulWidget {
 
 class _CreateRequestScreenState extends State<CreateRequestScreen> {
   final Set<String> _selectedServices = {};
+
+  @override
+  void initState() {
+    super.initState();
+    // Si es FIJO, pre-seleccionamos transporte porque es lo único que hay
+    if (!widget.isOccasional) {
+      _selectedServices.add('Transporte');
+    }
+  }
 
   void _toggleService(String serviceName) {
     setState(() {
@@ -48,6 +63,7 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
           builder: (context) => RequestDetailsScreen(
             token: widget.token,
             selectedServices: _selectedServices,
+            isOccasional: widget.isOccasional,
           ),
         ),
       );
@@ -64,47 +80,67 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   @override
   Widget build(BuildContext context) {
     final bool isNextButtonEnabled = _selectedServices.isNotEmpty;
+    final bool isFijo = !widget.isOccasional;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Crear Nueva Solicitud (Paso 1)'),
+        title: Text(isFijo ? 'Solicitud Viaje Fijo' : 'Solicitud Ocasional'),
         backgroundColor: Colors.white,
       ),
-      // El contenido principal va en el 'body'
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(40.0),
         child: Column(
-          //crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
               'Servicios Requeridos',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 20),
+
+            // --- TRANSPORTE ---
+            // En viaje fijo, el transporte es obligatorio y no se puede desmarcar
+            // O simplemente lo mostramos como seleccionado y deshabilitado para edición
             ServiceSelectionCard(
               icon: Icons.directions_car,
               title: 'Transporte',
               isSelected: _selectedServices.contains('Transporte'),
-              onTap: () => _toggleService('Transporte'),
+              // Si es fijo, no dejamos que lo desmarque (onTap null o lógica interna)
+              onTap: isFijo ? () {} : () => _toggleService('Transporte'),
             ),
-            const SizedBox(height: 15),
-            ServiceSelectionCard(
-              icon: Icons.hotel,
-              title: 'Alojamiento',
-              isSelected: _selectedServices.contains('Alojamiento'),
-              onTap: () => _toggleService('Alojamiento'),
-            ),
-            const SizedBox(height: 15),
-            ServiceSelectionCard(
-              icon: Icons.fastfood,
-              title: 'Snacks',
-              isSelected: _selectedServices.contains('Snacks'),
-              onTap: () => _toggleService('Snacks'),
-            ),
+
+            // --- ALOJAMIENTO Y SNACKS (Solo si es OCASIONAL) ---
+            if (widget.isOccasional) ...[
+              const SizedBox(height: 15),
+              ServiceSelectionCard(
+                icon: Icons.hotel,
+                title: 'Alojamiento',
+                isSelected: _selectedServices.contains('Alojamiento'),
+                onTap: () => _toggleService('Alojamiento'),
+              ),
+              const SizedBox(height: 15),
+              ServiceSelectionCard(
+                icon: Icons.fastfood,
+                title: 'Snacks',
+                isSelected: _selectedServices.contains('Snacks'),
+                onTap: () => _toggleService('Snacks'),
+              ),
+            ],
+
+            if (isFijo)
+              const Padding(
+                padding: EdgeInsets.only(top: 20),
+                child: Text(
+                  "Los viajes fijos son exclusivamente de transporte.",
+                  style: TextStyle(
+                    color: Colors.grey,
+                    fontStyle: FontStyle.italic,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
           ],
         ),
       ),
-
       bottomNavigationBar: Padding(
         padding: const EdgeInsets.symmetric(vertical: 80, horizontal: 40),
         child: CustomButton(

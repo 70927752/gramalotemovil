@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:gramalote_movil/api/api_service.dart';
-import 'package:gramalote_movil/models/solicitud.dart';
-import 'package:gramalote_movil/services/notification_service.dart';
-import 'package:gramalote_movil/widgets/loading_indicator.dart';
+import 'package:logistica_transporte/api/api_service.dart';
+import 'package:logistica_transporte/models/solicitud.dart';
+import 'package:logistica_transporte/services/notification_service.dart';
+import 'package:logistica_transporte/widgets/loading_indicator.dart';
 
 class AppendRequestsScreen extends StatefulWidget {
   final String token;
